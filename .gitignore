@@ -1,0 +1,7 @@
+logs/
+__pycache__/
+*.pyc
+.env
+*.db
+*.gguf
+.python-version

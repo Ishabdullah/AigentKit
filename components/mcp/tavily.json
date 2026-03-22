@@ -1,0 +1,10 @@
+{
+  "name": "tavily",
+  "url": "https://mcp.tavily.com/mcp/",
+  "description": "Tavily AI search MCP server",
+  "auth": {
+    "type": "bearer",
+    "env": "TAVILY_KEY"
+  },
+  "tags": ["search", "web", "mcp"]
+}

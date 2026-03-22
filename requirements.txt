@@ -1,0 +1,6 @@
+pyyaml
+python-dotenv
+openai
+anthropic
+duckduckgo-search
+e2b-code-interpreter
