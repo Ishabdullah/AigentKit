@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AigentKit — Terminal</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+:root {
+  --bg: #080808;
+  --panel: #0f0f0f;
+  --border: #1a1a1a;
+  --accent: #00ff88;
+  --accent-dim: #00cc6a;
+  --red: #ff3344;
+  --amber: #ffaa00;
+  --blue: #0088ff;
+  --text: #e0e0e0;
+  --muted: #555;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'JetBrains Mono', monospace;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* BOOT SCREEN */
+.boot-screen {
+  position: fixed; inset: 0; z-index: 9999;
+  background: var(--bg);
+  display: flex; align-items: center; justify-content: center;
+  animation: bootFade 0.5s ease 1.5s forwards;
+}
+.boot-screen span {
+  font-size: 1.4rem; font-weight: 700; color: var(--accent);
+  animation: bootPulse 0.8s ease-in-out infinite alternate;
+}
+@keyframes bootPulse { from { opacity: 0.4; } to { opacity: 1; } }
+@keyframes bootFade { to { opacity: 0; pointer-events: none; } }
+
+/* STATS BAR */
+.stats-bar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 10px;
+  overflow-x: auto; overflow-y: hidden;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  scrollbar-width: none;
+}
+.stats-bar::-webkit-scrollbar { display: none; }
+.stats-bar .stat { display: inline; color: var(--muted); }
+.stats-bar .stat .val { color: var(--accent); }
+.stats-bar .sep { color: var(--border); margin: 0 6px; }
+.stats-bar .dot-online { color: #00ff88; }
+.stats-bar .dot-offline { color: var(--red); }
+
+/* CHAT AREA */
+.chat-area {
+  position: absolute;
+  top: 32px; /* stats bar height */
+  bottom: 88px; /* skill bar + input bar */
+  left: 0; right: 0;
+  overflow-y: auto;
+  padding: 10px;
+  scroll-behavior: smooth;
+}
+.chat-area::-webkit-scrollbar { width: 4px; }
+.chat-area::-webkit-scrollbar-track { background: transparent; }
+.chat-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.msg { margin-bottom: 10px; max-width: 88%; padding: 8px 10px; border-radius: 6px; font-size: 0.82rem; line-height: 1.5; word-wrap: break-word; white-space: pre-wrap; }
+.msg .label { font-weight: 700; font-size: 0.72rem; margin-bottom: 2px; }
+.msg .ts { font-size: 0.6rem; color: var(--muted); margin-top: 4px; }
+
+.msg-user { margin-left: auto; background: #141414; border-left: 3px solid var(--accent); }
+.msg-user .label { color: var(--accent); }
+
+.msg-agent { margin-right: auto; background: var(--panel); border-left: 3px solid var(--blue); }
+.msg-agent .label { color: var(--blue); }
+
+.msg-system { margin: 6px auto; text-align: center; color: var(--muted); font-size: 0.7rem; background: none; max-width: 100%; }
+
+.msg-error { margin-right: auto; background: #1a0a0a; border-left: 3px solid var(--red); }
+.msg-error .label { color: var(--red); }
+
+.thinking-dots span {
+  animation: blink 1.2s infinite;
+  font-size: 1rem;
+}
+.thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+.thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: 0.2; } 40% { opacity: 1; } }
+
+/* LOGS PANEL */
+.logs-toggle {
+  position: fixed;
+  bottom: 88px;
+  left: 0; right: 0;
+  z-index: 101;
+}
+.logs-toggle-btn {
+  display: block; width: 100%;
+  background: var(--panel);
+  border: none; border-top: 1px solid var(--border);
+  color: var(--muted); font-family: inherit; font-size: 0.65rem;
+  padding: 3px 10px; cursor: pointer; text-align: left;
+}
+.logs-toggle-btn:hover { color: var(--text); }
+.logs-panel {
+  max-height: 180px; overflow-y: auto;
+  background: var(--bg); padding: 4px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 0.65rem; line-height: 1.6;
+}
+.logs-panel::-webkit-scrollbar { width: 3px; }
+.logs-panel::-webkit-scrollbar-thumb { background: var(--border); }
+.log-line { white-space: pre-wrap; word-break: break-all; }
+.log-INFO { color: var(--muted); }
+.log-WARNING { color: var(--amber); }
+.log-ERROR { color: var(--red); }
+.log-BRAIN { color: var(--accent); }
+.log-MCP { color: var(--blue); }
+
+/* SKILL BAR */
+.skill-bar {
+  position: fixed;
+  bottom: 44px;
+  left: 0; right: 0; z-index: 102;
+  background: var(--panel);
+  border-top: 1px solid var(--accent);
+  display: flex; align-items: center;
+  padding: 4px 10px; gap: 8px;
+  height: 36px;
+}
+.skill-select {
+  flex: 1;
+  background: var(--bg); color: var(--accent);
+  border: 1px solid var(--border); border-radius: 4px;
+  font-family: inherit; font-size: 0.75rem;
+  padding: 4px 8px; cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.skill-select option { background: var(--bg); color: var(--text); }
+.btn-reset {
+  background: none; border: 1px solid var(--red); color: var(--red);
+  font-family: inherit; font-size: 0.7rem; font-weight: 700;
+  padding: 4px 12px; border-radius: 4px; cursor: pointer;
+  text-transform: uppercase; letter-spacing: 0.5px;
+}
+.btn-reset:hover { background: var(--red); color: #000; }
+
+/* INPUT BAR */
+.input-bar {
+  position: fixed;
+  bottom: 0; left: 0; right: 0; z-index: 102;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  display: flex; align-items: center;
+  padding: 6px 10px; gap: 8px;
+  height: 44px;
+}
+.input-bar input {
+  flex: 1;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: 4px;
+  font-family: inherit; font-size: 0.82rem;
+  padding: 6px 10px; outline: none;
+}
+.input-bar input:focus { border-color: var(--accent); }
+.input-bar input:disabled { opacity: 0.4; }
+.btn-send {
+  background: var(--accent); color: #000;
+  border: none; border-radius: 4px;
+  font-family: inherit; font-size: 0.75rem; font-weight: 700;
+  padding: 6px 14px; cursor: pointer;
+  text-transform: uppercase; letter-spacing: 0.5px;
+}
+.btn-send:disabled { opacity: 0.3; cursor: not-allowed; }
+.btn-send:hover:not(:disabled) { background: var(--accent-dim); }
+
+/* RECONNECT BANNER */
+.reconnect-banner {
+  position: fixed; top: 32px; left: 0; right: 0; z-index: 200;
+  background: var(--red); color: #000;
+  text-align: center; font-size: 0.65rem; font-weight: 700;
+  padding: 3px; letter-spacing: 0.5px;
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+function timestamp() {
+  return new Date().toLocaleTimeString('en-GB', { hour12: false });
+}
+
+function formatUptime(seconds) {
+  if (!seconds && seconds !== 0) return '--';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+function App() {
+  const [booting, setBooting] = useState(true);
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [waiting, setWaiting] = useState(false);
+  const waitingRef = useRef(false);
+  const [stats, setStats] = useState({});
+  const [status, setStatus] = useState({});
+  const [skills, setSkills] = useState([]);
+  const [activeSkill, setActiveSkill] = useState('');
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [logs, setLogs] = useState([]);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [showReconnect, setShowReconnect] = useState(false);
+  const [clock, setClock] = useState(timestamp());
+  const wsRef = useRef(null);
+  const chatEndRef = useRef(null);
+  const reconnectTimer = useRef(null);
+
+  // Clock tick every second
+  useEffect(() => {
+    const t = setInterval(() => setClock(timestamp()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Boot sequence
+  useEffect(() => {
+    const t = setTimeout(() => setBooting(false), 2000);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Scroll to bottom on new messages
+  useEffect(() => {
+    if (chatEndRef.current) chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, waiting]);
+
+  // Poll /api/system every 3 seconds
+  useEffect(() => {
+    const poll = () => {
+      fetch('/api/system').then(r => r.json()).then(setStats).catch(() => {});
+      fetch('/api/status').then(r => r.json()).then(setStatus).catch(() => {});
+    };
+    poll();
+    const t = setInterval(poll, 3000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Load skills
+  useEffect(() => {
+    fetch('/api/skills').then(r => r.json()).then(data => {
+      const list = data.skills || data || [];
+      setSkills(list);
+    }).catch(() => {});
+  }, []);
+
+  // Sync active skill from backend status
+  useEffect(() => {
+    if (status.active_skill && status.active_skill !== 'none') {
+      setActiveSkill(status.active_skill);
+    }
+  }, [status.active_skill]);
+
+  // Poll logs
+  useEffect(() => {
+    const poll = () => {
+      fetch('/api/logs?limit=15').then(r => r.json()).then(data => {
+        setLogs(data.logs || data || []);
+      }).catch(() => {});
+    };
+    poll();
+    const t = setInterval(poll, 4000);
+    return () => clearInterval(t);
+  }, []);
+
+  // WebSocket connection
+  const connectWs = useCallback(() => {
+    if (wsRef.current && wsRef.current.readyState <= 1) return;
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${protocol}//${window.location.host}/ws/chat`);
+
+    ws.onopen = () => {
+      wsRef.current = ws;
+      setWsConnected(true);
+      setShowReconnect(false);
+      if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === 'ping') return;
+        if (data.type === 'error') {
+          setMessages(prev => [...prev, { role: 'error', text: data.content, ts: timestamp() }]);
+        } else {
+          const text = data.content.replace(/\\n/g, '\n');
+          setMessages(prev => [...prev, { role: 'agent', text, ts: timestamp() }]);
+        }
+      } catch {
+        setMessages(prev => [...prev, { role: 'agent', text: event.data, ts: timestamp() }]);
+      }
+      waitingRef.current = false;
+      setWaiting(false);
+    };
+
+    ws.onerror = () => {
+      setWsConnected(false);
+      setShowReconnect(true);
+    };
+
+    ws.onclose = () => {
+      wsRef.current = null;
+      setWsConnected(false);
+      setShowReconnect(true);
+      if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
+      reconnectTimer.current = setTimeout(connectWs, 3000);
+    };
+
+    wsRef.current = ws;
+  }, []);
+
+  useEffect(() => {
+    connectWs();
+    return () => {
+      if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
+      if (wsRef.current) wsRef.current.close();
+    };
+  }, [connectWs]);
+
+  // Send message
+  const sendMessage = useCallback((text) => {
+    if (!text.trim()) return;
+    if (waitingRef.current) return;
+    waitingRef.current = true;
+    setWaiting(true);
+    setMessages(prev => [...prev, { role: 'user', text: text.trim(), ts: timestamp() }]);
+    setInput('');
+
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ message: text.trim() }));
+    } else {
+      fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text.trim() })
+      })
+        .then(r => r.json())
+        .then(data => {
+          const t = data.response.replace(/\\n/g, '\n');
+          setMessages(prev => [...prev, { role: 'agent', text: t, ts: timestamp() }]);
+        })
+        .catch(err => {
+          setMessages(prev => [...prev, { role: 'error', text: 'Failed to send: ' + err.message, ts: timestamp() }]);
+        })
+        .finally(() => {
+          waitingRef.current = false;
+          setWaiting(false);
+        });
+    }
+  }, []);
+
+  // Skill change
+  const changeSkill = async (skillName) => {
+    try {
+      const res = await fetch(`/api/skill/${skillName}`, { method: 'POST' });
+      const data = await res.json();
+      if (data.skill) {
+        setActiveSkill(data.skill);
+        console.log("Switched to " + skillName);
+        setMessages(prev => [...prev, { role: 'system', text: `⟳ Switched to ${skillName} skill — history cleared`, ts: timestamp() }]);
+      }
+    } catch (err) {
+      console.error("Failed to switch skill:", err);
+    }
+  };
+
+  // Reset
+  const doReset = () => {
+    fetch('/api/reset', { method: 'POST' }).catch(() => {});
+    setMessages([{ role: 'system', text: 'History cleared.', ts: timestamp() }]);
+  };
+
+  const handleKey = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage(input);
+    }
+  };
+
+  // Stat helpers
+  const online = status.status === 'ready' || stats.ram_percent != null;
+  const brain = status.brain || '--';
+  const toolCount = status.tools != null ? status.tools : '--';
+  const ram = stats.ram_percent != null ? Math.round(stats.ram_percent) : '--';
+  const temp = stats.cpu_temp != null ? Math.round(stats.cpu_temp) : '--';
+  const tps = stats.tokens_per_second != null ? stats.tokens_per_second.toFixed(1) : '--';
+  const ctx = status.history_length != null ? `${status.history_length}/50` : '--';
+  const uptime = formatUptime(stats.uptime_seconds);
+
+  // Logs height offset
+  const logsHeight = logsOpen ? 200 : 20;
+  const bottomOffset = 44 + 36 + logsHeight;
+
+  return (
+    <>
+      {booting && (
+        <div className="boot-screen">
+          <span>AIGENTKIT v1.0</span>
+        </div>
+      )}
+
+      {showReconnect && (
+        <div className="reconnect-banner">WS DISCONNECTED — RECONNECTING...</div>
+      )}
+
+      {/* STATS BAR */}
+      <div className="stats-bar">
+        <span className="stat">
+          <span className={online ? 'dot-online' : 'dot-offline'}>{online ? '🟢' : '🔴'}</span>
+          {' '}<span className="val">{online ? 'ONLINE' : 'OFFLINE'}</span>
+        </span>
+        <span className="sep">|</span>
+        <span className="stat"><span className="val">{brain}</span></span>
+        <span className="sep">|</span>
+        <span className="stat">🔧 <span className="val">{toolCount}</span></span>
+        <span className="sep">|</span>
+        <span className="stat">💾 <span className="val">{ram}%</span></span>
+        <span className="sep">|</span>
+        <span className="stat">🌡 <span className="val">{temp}°C</span></span>
+        <span className="sep">|</span>
+        <span className="stat">⚡ <span className="val">{tps} t/s</span></span>
+        <span className="sep">|</span>
+        <span className="stat">📋 <span className="val">{ctx}</span></span>
+        <span className="sep">|</span>
+        <span className="stat">⏱ <span className="val">{uptime}</span></span>
+        <span className="sep">|</span>
+        <span className="stat">🕐 <span className="val">{clock}</span></span>
+      </div>
+
+      {/* CHAT AREA */}
+      <div className="chat-area" style={{ bottom: `${bottomOffset}px` }}>
+        {messages.map((m, i) => (
+          <div key={i} className={`msg msg-${m.role}`}>
+            {m.role === 'user' && <div className="label">YOU &gt;</div>}
+            {m.role === 'agent' && <div className="label">AIG &gt;</div>}
+            {m.role === 'error' && <div className="label">ERR &gt;</div>}
+            {m.role !== 'system' ? (
+              <>
+                <div>{m.text}</div>
+                <div className="ts">{m.ts}</div>
+              </>
+            ) : (
+              <div>{m.text}</div>
+            )}
+          </div>
+        ))}
+        {waiting && (
+          <div className="msg msg-agent">
+            <div className="label">AIG &gt;</div>
+            <div className="thinking-dots"><span>.</span><span>.</span><span>.</span></div>
+          </div>
+        )}
+        <div ref={chatEndRef} />
+      </div>
+
+      {/* LOGS TOGGLE */}
+      <div className="logs-toggle" style={{ bottom: `${44 + 36}px` }}>
+        <button className="logs-toggle-btn" onClick={() => setLogsOpen(!logsOpen)}>
+          {logsOpen ? '▲' : '▼'} LOGS ({logs.length})
+        </button>
+        {logsOpen && (
+          <div className="logs-panel">
+            {logs.length === 0 && <div className="log-line log-INFO">No logs.</div>}
+            {logs.map((l, i) => {
+              const level = (l.level || 'INFO').toUpperCase();
+              const cls = `log-line log-${level}`;
+              return <div key={i} className={cls}>[{level}] {l.message || l.msg || l}</div>;
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* SKILL BAR */}
+      <div className="skill-bar">
+        <select className="skill-select" value={activeSkill} onChange={e => changeSkill(e.target.value)}>
+          {skills.map((s, i) => {
+            const name = s.name || s;
+            return <option key={i} value={name}>&gt; {name}</option>;
+          })}
+          {skills.length === 0 && <option>&gt; default</option>}
+        </select>
+        <button className="btn-reset" onClick={doReset}>RESET</button>
+      </div>
+
+      {/* INPUT BAR */}
+      <div className="input-bar">
+        <input
+          type="text"
+          placeholder="&gt; enter command..."
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          onKeyDown={handleKey}
+          disabled={waiting}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck="false"
+        />
+        <button className="btn-send" onClick={() => sendMessage(input)} disabled={waiting || !input.trim()}>
+          SEND
+        </button>
+      </div>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>

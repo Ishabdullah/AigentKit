@@ -179,6 +179,22 @@ class ComponentRegistry:
         self._modules.clear()
         self._scan()
 
+    def register_component(self, component: dict) -> None:
+        """
+        Register a component dict directly.
+
+        Parameters
+        ----------
+        component:
+            A component dict with at least a "name" key.
+            Overwrites any existing component with the same name.
+        """
+        name = component.get("name")
+        if not name:
+            return
+        self._components[name] = component
+        logger.info(f"Registry: registered component '{name}'")
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------

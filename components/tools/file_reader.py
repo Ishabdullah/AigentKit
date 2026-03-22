@@ -25,6 +25,26 @@ def run(input: dict) -> str:
         if not os.path.isfile(expanded_path):
             return f"Error: File not found: {path}"
 
+        ALLOWED_BASES = [
+            os.path.expanduser("~/AigentKit"),
+            os.path.expanduser("~/Documents"),
+            os.path.expanduser("~/projects"),
+            os.path.expanduser("~/code"),
+            os.path.expanduser("~/dev"),
+        ]
+
+        resolved = os.path.realpath(expanded_path)
+        allowed = any(
+            resolved.startswith(base)
+            for base in ALLOWED_BASES
+        )
+        if not allowed:
+            return (
+                f"Error: Access denied. File must be within "
+                f"allowed directories: AigentKit, Documents, "
+                f"projects, code, or dev folders."
+            )
+
         ext = os.path.splitext(expanded_path)[1].lower()
         if ext not in ALLOWED_EXT:
             return f"Error: Unsupported file type: {ext}. Supported: txt, md, py, json, yaml, csv, html, log"

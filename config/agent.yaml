@@ -7,8 +7,12 @@ brain:
   model: "Qwen3-4B-Instruct-2507"
   endpoint: "http://127.0.0.1:8080/v1"
   api_key_env: ""
-  max_tokens: 1024
+  max_tokens: 512
   temperature: 0.7
+  top_p: 0.8
+  top_k: 20
+  min_p: 0.0
+  presence_penalty: 1.5
 
 memory:
   type: "vector_memory"
@@ -17,5 +21,5 @@ memory:
 
 tools: []
 skills:
-  - researcher
+  - assistant
 mcp_servers: []

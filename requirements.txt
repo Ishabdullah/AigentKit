@@ -4,3 +4,5 @@ openai
 anthropic
 duckduckgo-search
 e2b-code-interpreter
+fastapi
+uvicorn[standard]

@@ -112,15 +112,20 @@ class Agent:
         self._registry = ComponentRegistry(base_dir=self._root)
         summary = self._registry.summary()
         self._logger.info("Registry: %s", summary)
-        print(f"[AigentKit] {summary}")
 
         # System prompt (optional in config)
         self._system_prompt: str | None = self._safe_config(
             "agent", "system_prompt"
         )
 
+        # History trimming
+        self._max_turns = self._safe_config("agent", "max_turns") or 20
+
         # Conversation history
         self._history: list[dict] = []
+
+        # Active skill name (set by _init_skill)
+        self._active_skill: str | None = None
 
         # Memory backend (optional)
         self._memory = None
@@ -132,6 +137,8 @@ class Agent:
         # MCP server clients
         self._mcp_clients: list = []
         self._init_mcp()
+
+        print(f"[AigentKit] {self._registry.summary()}")
 
         self._logger.info("Agent ready.")
 
@@ -177,7 +184,7 @@ class Agent:
         if not relevant:
             return ""
         lines = "\n".join(
-            f"{m['role']}: {m['content'][:200]}" for m in relevant
+            f"{m['role']}: {m['content'][:500]}" for m in relevant
         )
         return f"Relevant context from memory:\n{lines}"
 
@@ -201,6 +208,7 @@ class Agent:
             return
 
         self._system_prompt = skill["run"]()
+        self._active_skill = skill_name
         self._logger.info("Skill loaded: %s", skill_name)
 
     # -----------------------------------------------------------------------
@@ -295,7 +303,7 @@ class Agent:
                             "MCP: tool '%s' conflicts with existing component, skipping.", comp_name
                         )
                         continue
-                    self._registry._components[comp_name] = comp
+                    self._registry.register_component(comp)
 
                 self._mcp_clients.append(client)
                 self._logger.info(
@@ -335,8 +343,8 @@ class Agent:
         # Step 1 — append user turn to history
         self._history.append({"role": "user", "content": user_input})
 
-        # Step 2 — get tool definitions
-        tools = self._registry.get_tool_definitions()
+        # Step 2 — get tool definitions (filtered to active skill)
+        tools = self._get_active_tools() if self._needs_tools(user_input) else []
 
         # Step 3 — build system prompt, prepending relevant memory context
         memory_context = self._get_memory_context(user_input)
@@ -401,7 +409,10 @@ class Agent:
         if self._memory:
             self._memory.save(self._history)
 
-        # Step 7 — return final text
+        # Step 7 — trim history to prevent context overflow
+        self._trim_history()
+
+        # Step 8 — return final text
         return response["content"]
 
     def chat(self, user_input: str) -> str:
@@ -533,6 +544,57 @@ class Agent:
         self._logger.error("BRAIN ERROR: %s\n%s", exc, tb)
         print(f"[AigentKit] Brain error: {exc}", file=sys.stderr)
         return f"I encountered an error communicating with the brain: {exc}"
+
+    def _get_active_tools(self) -> list:
+        skill_tool_map = {
+            "assistant": None,  # None means all tools
+            "coder": [
+                "code_executor", "file_reader",
+                "quick_answer", "tavily_search",
+                "mcp_tavily_search"
+            ],
+            "researcher": [
+                "mcp_tavily_search", "tavily_search",
+                "searxng_search", "quick_answer",
+                "file_reader"
+            ],
+        }
+
+        skill = getattr(self, "_active_skill", None)
+        allowed = skill_tool_map.get(skill)
+
+        if allowed is None:
+            # Unknown skill or assistant — send all tools
+            all_defs = self._registry.get_tool_definitions()
+            return all_defs[:8]  # max 8 tools
+
+        # Filter to only allowed tools
+        all_defs = self._registry.get_tool_definitions()
+        filtered = [
+            t for t in all_defs
+            if t.get("name") in allowed
+        ]
+        return filtered[:8]  # max 8 tools
+
+    def _needs_tools(self, user_input: str) -> bool:
+        SEARCH_KEYWORDS = [
+            "search", "find", "look up", "research",
+            "latest", "current", "news", "today",
+            "what is", "who is", "when did", "how many",
+            "read file", "execute", "run code", "calculate"
+        ]
+        words = user_input.lower().split()
+        if len(words) < 8:
+            for kw in SEARCH_KEYWORDS:
+                if kw in user_input.lower():
+                    return True
+            return False  # short message, no keywords = no tools
+        return True  # long message = send tools
+
+    def _trim_history(self) -> None:
+        """Trim history to the last _max_turns messages to prevent context overflow."""
+        if len(self._history) > self._max_turns:
+            self._history = self._history[-self._max_turns:]
 
     def _safe_config(self, *keys: str) -> Any:
         """

@@ -60,9 +60,24 @@ class VectorMemory:
         except Exception as exc:  # noqa: BLE001
             print(f"[vector_memory] DB init error: {exc}")
 
+        self._saved_hashes = self._load_saved_hashes()
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+
+    def _load_saved_hashes(self) -> set:
+        """Load hashes of all already-stored memory contents."""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT content FROM memories")
+            rows = cursor.fetchall()
+            conn.close()
+            return {hash(content) for (content,) in rows}
+        except Exception as exc:  # noqa: BLE001
+            print(f"[vector_memory] Hash load error: {exc}")
+            return set()
 
     def _embed(self, text: str) -> list | None:
         """POST text to the embedding service; return list of floats or None."""
@@ -109,17 +124,17 @@ class VectorMemory:
         try:
             conn = sqlite3.connect(self.db_path)
             cursor = conn.cursor()
-            cursor.execute("SELECT COUNT(*) FROM memories")
-            already_stored = cursor.fetchone()[0]
 
-            new_messages = history[already_stored:]
-            for msg in new_messages:
+            for msg in history:
                 role = msg.get("role")
                 if role not in ("user", "assistant"):
                     continue
                 if "tool_calls" in msg:
                     continue
                 content = msg.get("content") or ""
+                h = hash(role + content)
+                if h in self._saved_hashes:
+                    continue
                 embedding = self._embed(content)
                 blob = self._vec_to_blob(embedding) if embedding else None
                 timestamp = datetime.utcnow().isoformat()
@@ -128,6 +143,8 @@ class VectorMemory:
                     "VALUES (?, ?, ?, ?)",
                     (role, content, blob, timestamp),
                 )
+                self._saved_hashes.add(h)
+
             conn.commit()
             conn.close()
         except Exception as exc:  # noqa: BLE001
@@ -146,7 +163,10 @@ class VectorMemory:
         try:
             conn = sqlite3.connect(self.db_path)
             cursor = conn.cursor()
-            cursor.execute("SELECT role, content, embedding FROM memories")
+            cursor.execute(
+                "SELECT role, content, embedding FROM memories "
+                "ORDER BY id DESC LIMIT 200"
+            )
             rows = cursor.fetchall()
             conn.close()
         except Exception as exc:  # noqa: BLE001

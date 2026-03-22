@@ -20,6 +20,10 @@ class LocalAdapter(BrainAdapter):
         self.endpoint = config.get("endpoint", "http://localhost:11434/v1")
         self.max_tokens = config.get("max_tokens", 4096)
         self.temperature = config.get("temperature", 0.7)
+        self.top_p = config.get("top_p", 0.8)
+        self.top_k = config.get("top_k", 20)
+        self.min_p = config.get("min_p", 0.0)
+        self.presence_penalty = config.get("presence_penalty", 1.5)
 
         self.client = OpenAI(base_url=self.endpoint, api_key="local")
 
@@ -56,7 +60,13 @@ class LocalAdapter(BrainAdapter):
                 messages=formatted,
                 max_tokens=self.max_tokens,
                 temperature=self.temperature,
-                tools=tools
+                top_p=self.top_p,
+                tools=tools,
+                extra_body={
+                    "top_k": self.top_k,
+                    "min_p": self.min_p,
+                    "repeat_penalty": self.presence_penalty,
+                }
             )
             return self.parse(response)
         except APIConnectionError as e:
